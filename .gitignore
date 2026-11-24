@@ -12,3 +12,4 @@ manager2/dist
 templates/default/user/*
 dev_quickstart/env.sh
 tests/local_testing/act
+.opencode

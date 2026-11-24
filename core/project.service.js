@@ -107,7 +107,7 @@ async function remove_project(id, action_owner = 'auto') {
     await dbsrv.mongo_projects().deleteOne({ id: id });
     let fid = new Date().getTime();
     try {
-        let created_file = await filer.project_delete_project({ id: id }, fid);
+        let created_file = await filer.project_delete_project({ project: project }, fid);
         logger.debug('Created file', created_file);
     } catch (error) {
         logger.error('Delete Project Failed for: ' + id, error);
