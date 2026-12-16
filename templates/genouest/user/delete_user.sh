@@ -18,10 +18,13 @@ fi
 
 {% include "user/delete_extra_dirs.sh" %}
 
-# Check if parent dir is empty
+# Delete the parent dir only if it is a group dir (not the home root) and empty
+homeroot="$(echo "{{ CONFIG.general.home }}" | sed -e 's:/*$::')"
 groupdir="$(dirname "{{ user.home }}")"
-# Delete group dir if empty
-find $groupdir -maxdepth 0 -empty -exec rmdir {} \;
+if [ "$groupdir" != "$homeroot" ]
+then
+    find "$groupdir" -maxdepth 0 -empty -exec rmdir {} \;
+fi
 
 # delete_user.sh
 

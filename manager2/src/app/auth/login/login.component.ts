@@ -108,7 +108,7 @@ export class LoginComponent implements OnInit {
             this.msg = 'Please enter your user id!';
             return false;
         }
-        if (this.userId.match(/[^0-9a-z]/gi)) {
+        if (this.userId.match(/[^0-9a-z_-]/gi)) {
             this.msgstatus = 1;
             this.msg = 'Please enter a valid user id!';
             return false;
