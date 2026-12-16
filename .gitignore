@@ -12,6 +12,7 @@ manager2/dist
 templates/default/user/*
 dev_quickstart/env.sh
 tests/local_testing/act
+.opencode
 bigouest-cron
 genouest-cron
 config/old_genouest.json
