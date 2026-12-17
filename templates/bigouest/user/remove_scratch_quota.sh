@@ -10,6 +10,6 @@ curl -Lk '{{ CONFIG.custom_config.quota.url }}' \
 --request DELETE \
 -u "$QUOTA_USER:$QUOTA_PASSWORD" \
 -G \
---data  'type=directory&path={{ CONFIG.custom_config.projects.scratch_base_path }}/{{ user.uid }}'
+--data  'type=directory&path={{ CONFIG.custom_config.quota.scratch_base_path }}/{{ user.uid }}'
 
 echo "End remove_scratch_quota.sh in $0 ..."

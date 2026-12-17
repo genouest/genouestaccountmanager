@@ -13,8 +13,8 @@ rc=0
     --url '{{ CONFIG.custom_config.quota.url }}' \
     --projects-root '{{ CONFIG.custom_config.projects.projects_root }}' \
     --scratch-root '{{ CONFIG.custom_config.projects.scratch_root }}' \
-    --project-quota-base '{{ CONFIG.custom_config.projects.project_base_path }}' \
-    --scratch-quota-base '{{ CONFIG.custom_config.projects.scratch_base_path }}' \
+    --project-quota-base '{{ CONFIG.custom_config.quota.project_base_path }}' \
+    --scratch-quota-base '{{ CONFIG.custom_config.quota.scratch_base_path }}' \
     --id '{{ project.id }}' \
     --path '{{ project.path }}' || rc=$?
 

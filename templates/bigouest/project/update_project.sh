@@ -11,7 +11,7 @@ set +a
 {{ CONFIG.custom_config.quota.script_path }} update \
     --url '{{ CONFIG.custom_config.quota.url }}' \
     --projects-root '{{ CONFIG.custom_config.projects.projects_root }}' \
-    --project-quota-base '{{ CONFIG.custom_config.projects.project_base_path }}' \
+    --project-quota-base '{{ CONFIG.custom_config.quota.project_base_path }}' \
     --path '{{ project.path }}' \
     --size '{{ project.size }}'
 rc=$?
