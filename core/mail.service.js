@@ -38,14 +38,14 @@ async function gen_mail_opt(options, variables) {
     }
 
     if (options['markdown'] !== undefined && options['markdown'] != '') {
-        html_message = marked(options['markdown']);
+        html_message = marked.parse(options['markdown']);
     }
 
     if (!html_message) { // if html_message is not set then message is not set too
         logger.error('Email Message not found!');
         return null;
     } else if (!message) { // if html_message is set and message is not set too
-        message = htmlToText.fromString(html_message);
+        message = htmlToText.convert(html_message);
     }
 
     // replace variable in message
@@ -58,7 +58,7 @@ async function gen_mail_opt(options, variables) {
         // check if there is html tag in variable
         let re_html = /(<([^>]+)>)/;
         if (value.toString().match(re_html)) {
-            value = htmlToText.fromString(value);
+            value = htmlToText.convert(value);
         }
 
         message = message.replace(re, value);
@@ -75,7 +75,7 @@ async function gen_mail_opt(options, variables) {
     if (CONFIG.message.footer_html) {
         html_footer = CONFIG.message.footer_html.join('<br/>');
         if (!CONFIG.message.footer) { // if there is only html value
-            footer = htmlToText.fromString(html_footer);
+            footer = htmlToText.convert(html_footer);
         }
     }
 

@@ -4,7 +4,7 @@
  */
 const program = require('commander');
 
-const ObjectID = require('mongodb').ObjectID;
+const { ObjectId } = require('mongodb');
 
 const dbsrv = require('../core/db.service.js');
 const plgsrv = require('../core/plugin.service.js');
@@ -59,7 +59,7 @@ function createReservations(rid) {
     let filter = {};
     if (rid !== null) {
         filter = {
-            '_id': ObjectID.createFromHexString(rid),
+            '_id': ObjectId.createFromHexString(rid),
             'created': false,
             'over': false
         };
@@ -89,7 +89,7 @@ function removeReservations(rid) {
     let filter = {};
     if (rid !== null) {
         filter = {
-            '_id': ObjectID.createFromHexString(rid),
+            '_id': ObjectId.createFromHexString(rid),
             'created': true,
             'over': false
         };
@@ -142,7 +142,7 @@ program
     .action(function (args) {
         let filter = {};
         if (args.id) {
-            filter['_id'] = ObjectID.createFromHexString(args.id);
+            filter['_id'] = ObjectId.createFromHexString(args.id);
         }
         dbsrv.mongo_reservations().find(filter).toArray().then(function(reservations){
             let displayRes = [];

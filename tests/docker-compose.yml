@@ -3,14 +3,12 @@ version: '3'
 services:
 
     mysql:
-        #image: mariadb
-        image: quay.io/osallou/mariadb
+        image: mariadb
         environment:
             - MYSQL_ROOT_PASSWORD=my
 
     mongo:
-        #image: mongo
-        image: quay.io/osallou/mongo
+        image: mongo
 
     mailhog:
         #image: mailhog/mailhog
@@ -27,8 +25,7 @@ services:
             - RABBITMQ_DEFAULT_PASS=gomail
 
     gomail-redis:
-        #image: redis
-        image: quay.io/osallou/redis
+        image: redis
 
     gomail-web:
         #image: osallou/gomail

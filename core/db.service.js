@@ -25,12 +25,9 @@ var mongo_connect = async function () {
     let url = CONFIG.mongo.url;
     let client = null;
     if (!url) {
-        client = new MongoClient(`mongodb://${CONFIG.mongo.host}:${CONFIG.mongo.port}`, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true
-        });
+        client = new MongoClient(`mongodb://${CONFIG.mongo.host}:${CONFIG.mongo.port}`);
     } else {
-        client = new MongoClient(CONFIG.mongo.url, { useNewUrlParser: true, useUnifiedTopology: true });
+        client = new MongoClient(CONFIG.mongo.url);
     }
     await client.connect();
     mongodb = client.db(CONFIG.general.db);
@@ -60,7 +57,7 @@ exports.init_db = async function () {
         return null;
     } catch (err) {
         logger.debug('Failed to init db', err);
-        return err;
+        throw err;
     }
 };
 exports.mongodb = mongodb;

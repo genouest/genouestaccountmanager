@@ -32,7 +32,7 @@ router.get('/conf', async function (req, res) {
 
     // should be check on each call
     if (CONFIG.general.max_account && CONFIG.general.max_account > 0) {
-        let count = await dbsrv.mongo_users().count({ status: 'Active' });
+        let count = await dbsrv.mongo_users().countDocuments({ status: 'Active' });
         if (count >= CONFIG.general.max_account) {
             config.max_account = true;
         }
