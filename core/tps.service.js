@@ -334,7 +334,7 @@ async function create_tp_reservation(reservation_id) {
         newGroup = await createExtraGroup(trainingName, reservation.owner);
         gpname = newGroup.name;
     }
-    let newProject;
+
     if (reservation.group_or_project == 'project') {
         logger.info('Create Project', trainingName);
         newProject = await createExtraProject(trainingName, reservation.owner, newGroup ? newGroup.name : '');
