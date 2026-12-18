@@ -2,6 +2,10 @@
 
 echo "Start update_project.sh in $0 ..."
 
+echo "nothing to do for now"
+
+exit 0
+
 # QUOTA_USER and QUOTA_PASSWORD are exported for the python script
 set -a
 . '{{ CONFIG.custom_config.credential_path }}'
