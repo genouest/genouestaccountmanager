@@ -1,6 +1,8 @@
 #!/bin/bash
 
 echo "Start update_project.sh in $0 ..."
+# Disabled for now
+exit 0
 
 echo "nothing to do for now"
 

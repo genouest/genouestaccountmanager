@@ -35,13 +35,20 @@ async function createExtraGroup(trainingName, ownerName) {
     return group;
 }
 
-async function createExtraProject(trainingName, ownerName) {
+function projectGroupEnabled() {
+    return CONFIG.project === undefined || CONFIG.project.enable_group;
+}
+
+async function createExtraProject(trainingName, ownerName, groupName = '') {
     let mingid = await idsrv.getGroupAvailableId();
-    let project = await prjsrv.create_project({
-        id: trainingName + '_' + mingid,
-        owner: ownerName
-    });
-    return project;
+    let project = { 
+        id: trainingName + '_' + mingid, 
+        owner: ownerName, 
+        is_tp: true 
+    };
+    if (groupName) project.group = groupName;            // never set when there is no group
+    if (CONFIG.tp.project_size) project.size = CONFIG.tp.project_size;
+    return await prjsrv.create_project(project);
 }
 
 async function deleteExtraGroup(group) {
@@ -317,17 +324,20 @@ async function create_tp_reservation(reservation_id) {
         trainingName = CONFIG.tp.prefix + '_' + trainingName;
     }
 
-    let gpname = '';
-    let newGroup;
-    if (reservation.group_or_project == 'group') {
+    const with_group = reservation.group_or_project == 'group' ||
+    (reservation.group_or_project == 'project' && projectGroupEnabled());
+
+    let gpname = '', newGroup, newProject;
+
+    if (with_group) {
         logger.info('Create Group', trainingName);
         newGroup = await createExtraGroup(trainingName, reservation.owner);
         gpname = newGroup.name;
     }
-    let newProject;
+
     if (reservation.group_or_project == 'project') {
         logger.info('Create Project', trainingName);
-        newProject = await createExtraProject(trainingName, reservation.owner);
+        newProject = await createExtraProject(trainingName, reservation.owner, newGroup ? newGroup.name : '');
         gpname = newProject.id;
     }
 
