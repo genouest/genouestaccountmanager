@@ -1,6 +1,8 @@
 #!/bin/bash
 
 echo "Start update_project.sh in $0 ..."
+# Disabled for now
+exit 0
 
 # QUOTA_USER and QUOTA_PASSWORD are exported for the python script
 set -a
