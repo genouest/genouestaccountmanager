@@ -293,9 +293,9 @@ router.post('/message', async function (req, res) {
 
     if (req.body.input === 'Markdown') {
         html_message = markdown.toHTML(req.body.message);
-        message = htmlToText.fromString(html_message);
+        message = htmlToText.convert(html_message);
     } else if (req.body.input === 'HTML') {
-        message = htmlToText.fromString(html_message);
+        message = htmlToText.convert(html_message);
     }
     let mailOptions = {
         //origin: MAIL_CONFIG.origin,
@@ -376,7 +376,7 @@ router.post('/user/:id/group/:group', async function (req, res) {
         await usrsrv.add_user_to_group(uid, secgroup, session_user.uid);
     } catch (e) {
         logger.error(e);
-        if (e.code && e.message) {
+        if (e && e.code && e.message) {
             return res.status(e.code).send({ message: e.message });
         } else {
             return res.status(500).send({ message: 'Server Error, contact admin' });
@@ -413,7 +413,7 @@ router.delete('/user/:id/group/:group', async function (req, res) {
         await usrsrv.remove_user_from_group(uid, secgroup, session_user.uid);
     } catch (e) {
         logger.error(e);
-        if (e.code && e.message) {
+        if (e && e.code && e.message) {
             return res.status(e.code).send({ message: e.message });
         } else {
             return res.status(500).send({ message: 'Server Error, contact admin' });
@@ -448,10 +448,10 @@ router.delete('/user/:id', async function (req, res) {
     let uid = req.params.id;
     let mail_message = '';
     let mail_send = false;
-    if (req.body.message) {
+    if (req.body && req.body.message) {
         mail_message = req.body.message;
     }
-    if (req.body.sendmail) {
+    if (req.body && req.body.sendmail) {
         mail_send = req.body.sendmail;
     }
 
@@ -460,9 +460,16 @@ router.delete('/user/:id', async function (req, res) {
         return res.status(404).send({ message: 'User not found ' + uid });
     }
     if (user.status == STATUS_PENDING_EMAIL || user.status == STATUS_PENDING_APPROVAL) {
-        usrsrv.delete_user(user, session_user.uid, mail_message, mail_send).then(function () {
+        try {
+            await usrsrv.delete_user(user, session_user.uid, mail_message, mail_send);
             return res.send({ message: 'User deleted' });
-        });
+        } catch (e) {
+            logger.error(e);
+            if (e && e.code && e.message) {
+                return res.status(e.code).send({ message: e.message });
+            }
+            return res.status(500).send({ message: 'Server Error' });
+        }
     } else {
         // Must check if user has databases and sites
         // Do not remove in this case, owners must be changed before
@@ -481,7 +488,7 @@ router.delete('/user/:id', async function (req, res) {
         const allprojects = user.projects ? user.projects : [];
         let empty_projects = [];
         for (let project_name of allprojects) {
-            const users_in_project = await dbsrv.mongo_users().find({ projects: project_name }).count();
+            const users_in_project = await dbsrv.mongo_users().countDocuments({ projects: project_name });
             if (users_in_project <= 1) {
                 empty_projects.push(project_name);
             }
@@ -490,9 +497,13 @@ router.delete('/user/:id', async function (req, res) {
             empty_projects = empty_projects.join(', ');
             return res.status(403).send({ message: 'User is the last member of project(s) ${empty_projects}' });
         }
-        usrsrv.delete_user(user, session_user.uid, mail_message, mail_send).then(function () {
+        try {
+            await usrsrv.delete_user(user, session_user.uid, mail_message, mail_send);
             return res.send({ message: 'User deleted' });
-        });
+        } catch (e) {
+            logger.error(e);
+            return res.status(500).send({ message: 'Server Error' });
+        }
     }
 });
 
@@ -1634,7 +1645,7 @@ router.post('/user/:id/project/:project', async function (req, res) {
         await usrsrv.add_user_to_project(newproject, uid, session_user.uid);
     } catch (e) {
         logger.error(e);
-        if (e.code && e.message) {
+        if (e && e.code && e.message) {
             return res.status(e.code).send({ message: e.message });
         } else {
             return res.status(500).send({ message: 'Server Error, contact admin' });
@@ -1686,7 +1697,7 @@ router.delete('/user/:id/project/:project', async function (req, res) {
         await usrsrv.remove_user_from_project(oldproject, uid, session_user.uid, session_user.is_admin, force);
     } catch (e) {
         logger.error(e);
-        if (e.code && e.message) {
+        if (e && e.code && e.message) {
             return res.status(e.code).send({ message: e.message });
         } else {
             return res.status(500).send({ message: 'Server Error, contact admin' });

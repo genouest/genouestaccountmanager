@@ -10,7 +10,7 @@ const logger = require('morgan');
 const cookieParser = require('cookie-parser');
 const http = require('http');
 const session = require('express-session');
-const MongoStore = require('connect-mongo')(session);
+const MongoStore = require('connect-mongo').MongoStore;
 
 var log_level = 'info';
 if (process.env.NODE_ENV == 'dev' || process.env.DEBUG) {
@@ -53,7 +53,7 @@ const plugin = require('./routes/plugin');
 const tp = require('./routes/tp');
 const conf = require('./routes/conf');
 const tags = require('./routes/tags.js');
-const ObjectID = require('mongodb').ObjectID;
+const { ObjectId } = require('mongodb');
 
 const MY_ADMIN_USER = process.env.MY_ADMIN_USER || null;
 const MY_ADMIN_GROUP = process.env.MY_ADMIN_GROUP || 'admin';
@@ -83,10 +83,10 @@ app.use(cookieParser());
 var mongoURL = CONFIG.mongo.url;
 var mongoStoreClient = null;
 if(mongoURL) {
-    mongoStoreClient = new MongoStore({ url: mongoURL });
+    mongoStoreClient = new MongoStore({ mongoUrl: mongoURL });
 }
 else {
-    mongoStoreClient = new MongoStore({url: `mongodb://${CONFIG.mongo.host}:${CONFIG.mongo.port}/gomngr`});
+    mongoStoreClient = new MongoStore({mongoUrl: `mongodb://${CONFIG.mongo.host}:${CONFIG.mongo.port}/gomngr`});
 }
 
 app.use(session({
@@ -162,7 +162,7 @@ const if_dev_execute_scripts = function(){
     });
 };
 
-app.all('*', async function(req, res, next){
+app.all('/*splat', async function(req, res, next){
     if (runningEnv === 'test'){
         res.on('finish', function() {
             wlogger.debug('*test* env, on finish execute cron script');
@@ -218,7 +218,7 @@ app.all('*', async function(req, res, next){
                 logInfo.double_auth = jwtToken.double_auth;
             }
             if(jwtToken.user) {
-                let session_user = await dbsrv.mongo_users().findOne({'_id': ObjectID.createFromHexString(jwtToken.user)});
+                let session_user = await dbsrv.mongo_users().findOne({'_id': ObjectId.createFromHexString(jwtToken.user)});
                 if(!session_user){
                     return res.status(401).send('Invalid token').end();
                 }
@@ -279,7 +279,7 @@ app.all('*', async function(req, res, next){
             logInfo.double_auth = req.double_auth
         }
         if(req.session.gomngr) {
-            let session_user = await dbsrv.mongo_users().findOne({'_id': ObjectID.createFromHexString(req.session.gomngr)});
+            let session_user = await dbsrv.mongo_users().findOne({'_id': ObjectId.createFromHexString(req.session.gomngr)});
             if(session_user){
                 logInfo.session_user = session_user;
             }
@@ -410,11 +410,11 @@ app.get('/robots.txt', function (request, response) {
 app.get('/manager', function(request, response){
     response.redirect('/manager2');
 });
-app.get('/manager/*', function(request, response){
+app.get('/manager/*splat', function(request, response){
     response.redirect('/manager2');
 });
 // Default route if no match (for spa handling)
-app.get('*', function (request, response) {
+app.get('/*splat', function (request, response) {
     response.sendFile(path.resolve(__dirname, 'manager2/dist/my-ui/browser/index.html'));
 });
 
@@ -431,6 +431,14 @@ app.use(function(req, res, next) {
 if (app.get('env') === 'development' || process.env.DEBUG) {
     // eslint-disable-next-line no-unused-vars
     app.use(function(err, req, res, next) {
+        console.error('GLOBAL ERROR START !');
+        console.error(err);
+        wlogger.error('Detailed Error:', {
+            message: err.message,
+            stack: err.stack,
+            details: err
+        });
+        console.error('GLOBAL ERROR END !');
         res.status(err.status || 500);
         res.send(err.message);
     });
@@ -440,6 +448,14 @@ else {
     // no stacktraces leaked to user
     // eslint-disable-next-line no-unused-vars
     app.use(function(err, req, res, next) {
+        console.error('GLOBAL ERROR START !');
+        console.error(err);
+        wlogger.error('Detailed Error:', {
+            message: err.message,
+            stack: err.stack,
+            details: err
+        });
+        console.error('!GLOBAL ERROR END !');
         res.status(err.status || 500);
         res.send(err.message);
     });

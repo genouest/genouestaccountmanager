@@ -47,8 +47,8 @@ function get_group_dn(group) {
             }
 
             res.on('searchEntry', function (entry) {
-                logger.info('dn found: ', entry.object['dn'].trim(), ' for ', group);
-                group_dn_list.push(entry.object['dn'].trim());
+                logger.info('dn found: ', String(entry.dn).trim(), ' for ', group);
+                group_dn_list.push(String(entry.dn).trim());
             });
             res.on('error', function (err) {
                 logger.error('error ', err);
@@ -124,8 +124,8 @@ function get_user_dn(user) {
             }
 
             res.on('searchEntry', function (entry) {
-                logger.info('dn found: ', entry.object['dn'].trim(), ' for ', user.uid);
-                user_dn_list.push(entry.object['dn'].trim());
+                logger.info('dn found: ', String(entry.dn).trim(), ' for ', user.uid);
+                user_dn_list.push(String(entry.dn).trim());
             });
             res.on('error', function (err) {
                 logger.error('error ', err);
@@ -197,7 +197,7 @@ module.exports = {
                     }
                     let foundMatch = false;
                     res.on('searchEntry', function (entry) {
-                        let user_dn = entry.object['dn'];
+                        let user_dn = String(entry.dn).trim();
                         foundMatch = true;
                         client.bind(user_dn, password, function (err) {
                             if (err) {

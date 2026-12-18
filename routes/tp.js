@@ -9,7 +9,7 @@ const sansrv = require('../core/sanitize.service.js');
 const rolsrv = require('../core/role.service.js');
 const tpssrv = require('../core/tps.service.js');
 
-const ObjectID = require('mongodb').ObjectID;
+const { ObjectId } = require('mongodb');
 
 // eslint-disable-next-line no-unused-vars
 var STATUS_PENDING_EMAIL = 'Waiting for email approval';
@@ -94,7 +94,7 @@ router.get('/tp/:id', async function (req, res) {
         return res.status(403).send({ message: 'Not authorized' });
     }
 
-    let reservation_id = ObjectID.createFromHexString(req.params.id);
+    let reservation_id = ObjectId.createFromHexString(req.params.id);
     let filter = {};
     if (is_admin) {
         filter = { _id: reservation_id };
@@ -132,7 +132,7 @@ router.delete('/tp/:id', async function (req, res) {
         return res.status(403).send({ message: 'Not authorized' });
     }
 
-    let reservation_id = ObjectID.createFromHexString(req.params.id);
+    let reservation_id = ObjectId.createFromHexString(req.params.id);
     let filter = {};
     if (is_admin) {
         filter = { _id: reservation_id };
@@ -153,7 +153,7 @@ router.delete('/tp/:id', async function (req, res) {
     }
 
     await dbsrv.mongo_reservations().updateOne(
-        { _id: ObjectID.createFromHexString(req.params.id) },
+        { _id: ObjectId.createFromHexString(req.params.id) },
         {
             $set: { over: true }
         }
@@ -185,7 +185,7 @@ router.put('/tp/:id/reserve/stop', async function (req, res) {
         return res.status(403).send({ message: 'Not authorized' });
     }
 
-    let reservation_id = ObjectID.createFromHexString(req.params.id);
+    let reservation_id = ObjectId.createFromHexString(req.params.id);
     let filter = {};
     if (is_admin) {
         filter = { _id: reservation_id };
@@ -200,6 +200,8 @@ router.put('/tp/:id/reserve/stop', async function (req, res) {
     try {
         tpssrv.remove_tp_reservation(reservation);
     } catch (error) {
+        console.error('TP RESERVATION DELETION ERROR !');
+        console.error(error);
         logger.error(error);
         return res.status(500).send({ message: 'Error while removing tp reservation' });
     }
@@ -230,7 +232,7 @@ router.put('/tp/:id/reserve/now', async function (req, res) {
         return res.status(403).send({ message: 'Not authorized' });
     }
 
-    let reservation_id = ObjectID.createFromHexString(req.params.id);
+    let reservation_id = ObjectId.createFromHexString(req.params.id);
     let filter = {};
     if (is_admin) {
         filter = { _id: reservation_id };
@@ -247,8 +249,10 @@ router.put('/tp/:id/reserve/now', async function (req, res) {
 
     let newresa;
     try {
-        newresa = await tpssrv.create_tp_reservation(reservation_id, 'auto');
+        newresa = await tpssrv.create_tp_reservation(req.params.id, 'auto');
     } catch (error) {
+        console.error('TP RESERVATION CREATION ERROR !');
+        console.error(error);
         logger.error(error);
         return res.status(500).send({ message: 'Error while creating tp reservation' });
     }
@@ -286,7 +290,7 @@ router.put('/tp/:id/reserve/extend', async function (req, res) {
         return res.status(403).send({ message: 'Not authorized' });
     }
 
-    let reservation_id = ObjectID.createFromHexString(req.params.id);
+    let reservation_id = ObjectId.createFromHexString(req.params.id);
     let reservation = await dbsrv.mongo_reservations().findOne({ _id: reservation_id });
     if (!reservation) {
         return res.status(404).send({ message: 'Reservation does not exist' });
@@ -301,6 +305,8 @@ router.put('/tp/:id/reserve/extend', async function (req, res) {
     try {
         tpssrv.extend_tp_reservation(reservation, req.body);
     } catch (error) {
+        console.error('TP RESERVATION EXTENTION ERROR !');
+        console.error(error);
         logger.error(error);
         return res.status(500).send({ message: 'Error while extending tp reservation' });
     }

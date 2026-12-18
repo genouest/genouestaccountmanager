@@ -1,4 +1,3 @@
-const Promise = require('promise');
 const winston = require('winston');
 const logger = winston.loggers.get('gomngr');
 
@@ -18,12 +17,37 @@ if (process.env.MY_REDIS_PORT) {
     CONFIG.redis.port = parseInt(process.env.MY_REDIS_PORT);
 }
 
-if (CONFIG.redis !== undefined && CONFIG.redis.host !== undefined && CONFIG.redis.host !== null) {
-    let redis_cfg = { host: CONFIG.redis.host, port: CONFIG.redis.port || 6379 };
-    logger.info('Using Redis', redis_cfg);
-    redis_client = redis.createClient(redis_cfg);
-} else {
-    logger.warn('Using db id mngt, may create issue in case of multi-process!!!');
+async function initRedis() {
+    if (redis_client !== null) {
+        return;
+    }
+    if (CONFIG.redis !== undefined && CONFIG.redis.host !== undefined && CONFIG.redis.host !== null) {
+        let redis_cfg = {
+            url: `redis://${CONFIG.redis.host}:${CONFIG.redis.port || 6379}`,
+            socket: {
+                connectTimeout: 5000,
+                reconnectStrategy: function (retries) {
+                    return new Error('Redis connection failed after ' + retries + ' retries');
+                }
+            }
+        };
+        logger.info('Using Redis', redis_cfg);
+        redis_client = redis.createClient(redis_cfg);
+        redis_client.on('error', (err) => logger.debug('Redis client error', err));
+        try {
+            await redis_client.connect();
+        } catch (err) {
+            logger.warn('Failed to connect to Redis', err);
+            try {
+                redis_client.destroy();
+            } catch (e) {
+                // I ignore the potential error because the client was failing to connect anyway
+            }
+            redis_client = null;
+        }
+    } else {
+        logger.warn('Using db id mngt, may create issue in case of multi-process !');
+    }
 }
 
 const ID_STRATEGY_INCR = 0;
@@ -35,45 +59,30 @@ var userIds = [];
 var groupIds = [];
 var idsLoaded = false;
 
-exports.isInitOver = function () {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null) {
-            redis_client.get('my:ids:set', function (err, res) {
-                resolve(res !== undefined && res === 'done');
-            });
-        } else {
-            resolve(idsLoaded === true);
-        }
-    });
+exports.isInitOver = async function () {
+    await initRedis();
+    if (redis_client !== null) {
+        let res = await redis_client.get('my:ids:set');
+        return res !== undefined && res === 'done';
+    } else {
+        return idsLoaded === true;
+    }
 };
 
 // To be loaded at init, should wait for it to end
-exports.loadAvailableIds = function (strategy) {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (strategy !== undefined) {
-            ID_STRATEGY = strategy;
-        }
-        if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.del('my:ids:set', function (err, res) {
-                // eslint-disable-next-line no-unused-vars
-                redis_client.del('my:ids:user', function (err, res) {
-                    // eslint-disable-next-line no-unused-vars
-                    redis_client.del('my:ids:group', function (err, res) {
-                        _loadAvailableIds().then(function () {
-                            resolve();
-                        });
-                    });
-                });
-            });
-        } else {
-            _loadAvailableIds().then(function () {
-                resolve();
-            });
-        }
-    });
+exports.loadAvailableIds = async function (strategy) {
+    if (strategy !== undefined) {
+        ID_STRATEGY = strategy;
+    }
+    await initRedis();
+    if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
+        await redis_client.del('my:ids:set');
+        await redis_client.del('my:ids:user');
+        await redis_client.del('my:ids:group');
+        return _loadAvailableIds();
+    } else {
+        return _loadAvailableIds();
+    }
 };
 
 async function _loadAvailableIds() {
@@ -116,14 +125,14 @@ async function _loadAvailableIds() {
         for (let j = CONFIG.general.minuid; j < CONFIG.general.maxuid; j++) {
             if (usedIds.indexOf(j) === -1) {
                 if (redis_client !== null) {
-                    redis_client.rpush('my:ids:user', j);
+                    await redis_client.rPush('my:ids:user', String(j));
                 } else {
                     userIds.push(j);
                 }
             }
         }
     } else {
-        redis_client.set('my:ids:user', maxUsedId);
+        await redis_client.set('my:ids:user', String(maxUsedId));
     }
     let groups = await dbsrv.mongo_groups().find().toArray();
     logger.info('Check existing groups');
@@ -143,17 +152,17 @@ async function _loadAvailableIds() {
         for (let j = CONFIG.general.mingid; j < CONFIG.general.maxgid; j++) {
             if (usedGIds.indexOf(j) === -1) {
                 if (redis_client !== null) {
-                    redis_client.rpush('my:ids:group', j);
+                    await redis_client.rPush('my:ids:group', String(j));
                 } else {
                     groupIds.push(j);
                 }
             }
         }
     } else {
-        redis_client.set('my:ids:group', maxUsedGId);
+        await redis_client.set('my:ids:group', String(maxUsedGId));
     }
     logger.info('Available ids loaded, application is ready');
-    redis_client.set('my:ids:set', 'done');
+    await redis_client.set('my:ids:set', 'done');
     // eslint-disable-next-line require-atomic-updates
     idsLoaded = true;
     return true;
@@ -209,55 +218,43 @@ async function _getGroupsMaxId(minID) {
     return minGroupID;
 }
 
-function _getAvailableId(objType) {
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null) {
-            let key = 'my:ids:user';
-            if (objType === 1) {
-                key = 'my:ids:group';
-            }
-            if (ID_STRATEGY == ID_STRATEGY_POOL) {
-                redis_client.lpop(key, function (err, res) {
-                    if (res === null) {
-                        reject(new Error('no id available'));
-                    } else {
-                        resolve(res);
-                    }
-                });
+async function _getAvailableId(objType) {
+    if (redis_client !== null) {
+        let key = 'my:ids:user';
+        if (objType === 1) {
+            key = 'my:ids:group';
+        }
+        if (ID_STRATEGY == ID_STRATEGY_POOL) {
+            let res = await redis_client.lPop(key);
+            if (res === null) {
+                throw new Error('no id available');
             } else {
-                redis_client.incr(key, function (err, res) {
-                    resolve(res);
-                });
+                return res;
             }
         } else {
-            reject();
+            let res = await redis_client.incr(key);
+            return res;
         }
-    });
+    } else {
+        throw new Error('no redis client');
+    }
 }
 
-exports.getNumberOfUserAvailableIds = function () {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
-            redis_client.llen('my:ids:user', function (err, res) {
-                resolve(res);
-            });
-        } else {
-            resolve(-1);
-        }
-    });
+exports.getNumberOfUserAvailableIds = async function () {
+    if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
+        let res = await redis_client.lLen('my:ids:user');
+        return res;
+    } else {
+        return -1;
+    }
 };
-exports.getNumberOfGroupAvailableIds = function () {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
-            redis_client.llen('my:ids:group', function (err, res) {
-                resolve(res);
-            });
-        } else {
-            resolve(-1);
-        }
-    });
+exports.getNumberOfGroupAvailableIds = async function () {
+    if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
+        let res = await redis_client.lLen('my:ids:group');
+        return res;
+    } else {
+        return -1;
+    }
 };
 
 exports.freeUserId = function (id) {
@@ -268,131 +265,83 @@ exports.freeGroupId = function (id) {
     return _freeId(1, id);
 };
 
-exports.freeUsers = function () {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.del('my:ids:user', function (err) {
-                resolve();
-            });
-        } else {
-            resolve();
-        }
-    });
+exports.freeUsers = async function () {
+    if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
+        await redis_client.del('my:ids:user');
+    }
 };
 
-exports.freeGroups = function () {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.del('my:ids:group', function (err) {
-                resolve();
-            });
-        } else {
-            resolve();
-        }
-    });
+exports.freeGroups = async function () {
+    if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
+        await redis_client.del('my:ids:group');
+    }
 };
 
-function _freeId(objType, id) {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
-            if (id === undefined || id === null || id < 0) {
-                resolve();
-            }
-            let key = 'my:ids:user';
-            if (objType === 1) {
-                key = 'my:ids:group';
-            }
-            // eslint-disable-next-line no-unused-vars
-            redis_client.lpush(key, id, function (err, res) {
-                resolve();
-            });
-        } else {
-            resolve();
+async function _freeId(objType, id) {
+    if (redis_client !== null && ID_STRATEGY === ID_STRATEGY_POOL) {
+        if (id === undefined || id === null || id < 0) {
+            return;
         }
-    });
+        let key = 'my:ids:user';
+        if (objType === 1) {
+            key = 'my:ids:group';
+        }
+        await redis_client.lPush(key, String(id));
+    }
 }
 
-exports.user_locked = function (user) {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.get('my:lock:' + user, function (err, res) {
-                if (res && parseInt(res) >= 3) {
-                    resolve(true);
-                } else {
-                    resolve(false);
-                }
-            });
+exports.user_locked = async function (user) {
+    if (redis_client !== null) {
+        let res = await redis_client.get('my:lock:' + user);
+        if (res && parseInt(res) >= 3) {
+            return true;
         } else {
-            resolve(false);
+            return false;
         }
-    });
+    } else {
+        return false;
+    }
 };
 
-exports.user_lock_remaining_time = function (user) {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.get(`my:lock:${user}:last`, function (err, res) {
-                if (res) {
-                    let bansec = 3600;
-                    if (CONFIG.general.bansec) {
-                        bansec = CONFIG.general.bansec;
-                    }
-                    let remains = parseInt(res) + 1000 * bansec - Date.now();
-                    resolve(remains / 1000);
-                } else {
-                    resolve(0);
-                }
-            });
+exports.user_lock_remaining_time = async function (user) {
+    if (redis_client !== null) {
+        let res = await redis_client.get(`my:lock:${user}:last`);
+        if (res) {
+            let bansec = 3600;
+            if (CONFIG.general.bansec) {
+                bansec = CONFIG.general.bansec;
+            }
+            let remains = parseInt(res) + 1000 * bansec - Date.now();
+            return remains / 1000;
         } else {
-            resolve(0);
+            return 0;
         }
-    });
+    } else {
+        return 0;
+    }
 };
 
-exports.user_lock = function (user) {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        let bansec = 3600;
+exports.user_lock = async function (user) {
+    let bansec = 3600;
 
-        if (CONFIG.general.bansec) {
-            bansec = CONFIG.general.bansec;
-        }
+    if (CONFIG.general.bansec) {
+        bansec = CONFIG.general.bansec;
+    }
 
-        if (redis_client !== null) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.incr('my:lock:' + user, function (err, res) {
-                redis_client.set(`my:lock:${user}:last`, Date.now(), function () {
-                    redis_client.expire(`my:lock:${user}:last`, bansec);
-                });
-                redis_client.expire('my:lock:' + user, bansec);
-                resolve(res);
-            });
-        } else {
-            resolve(0);
-        }
-    });
+    if (redis_client !== null) {
+        let res = await redis_client.incr('my:lock:' + user);
+        await redis_client.set(`my:lock:${user}:last`, String(Date.now()));
+        await redis_client.expire(`my:lock:${user}:last`, bansec);
+        await redis_client.expire('my:lock:' + user, bansec);
+        return res;
+    } else {
+        return 0;
+    }
 };
 
-exports.user_unlock = function (user) {
-    // eslint-disable-next-line no-unused-vars
-    return new Promise(function (resolve, reject) {
-        if (redis_client !== null) {
-            // eslint-disable-next-line no-unused-vars
-            redis_client.del(`my:lock:${user}:last`);
-            redis_client.del('my:lock:' + user, function () {
-                resolve();
-            });
-        } else {
-            resolve();
-        }
-    });
+exports.user_unlock = async function (user) {
+    if (redis_client !== null) {
+        await redis_client.del(`my:lock:${user}:last`);
+        await redis_client.del('my:lock:' + user);
+    }
 };

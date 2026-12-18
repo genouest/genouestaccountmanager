@@ -1,6 +1,7 @@
 const winston = require('winston');
+const { ObjectId } = require('mongodb');
 const logger = winston.loggers.get('gomngr');
-const latinize = require('latinize');
+const latinize = require('latinize').default || require('latinize');
 
 const cfgsrv = require('../core/config.service.js');
 let my_conf = cfgsrv.get_conf();
@@ -159,7 +160,8 @@ async function create_tp_users_db(owner, quantity, duration, end_date, userGroup
             await plgsrv.run_plugins('activate', user.uid, user, 'auto');
         }
     } catch (error) {
-        logger.error('Error', error);
+        logger.error('Error in create_tp_users_db', error);
+        throw error;
     }
 
     return users;
@@ -305,7 +307,7 @@ async function create_tp_reservation(reservation_id) {
     logger.info('Create reservation', reservation_id);
 
     // Create users for reservation
-    let reservation = await dbsrv.mongo_reservations().findOne({ _id: reservation_id });
+    let reservation = await dbsrv.mongo_reservations().findOne({ _id: ObjectId.createFromHexString(reservation_id) });
     if (!reservation) {
         throw { code: 404, message: 'Reservation not found' };
     }
@@ -351,7 +353,7 @@ async function create_tp_reservation(reservation_id) {
         await dbsrv
             .mongo_reservations()
             .updateOne(
-                { _id: reservation_id },
+                { _id: ObjectId.createFromHexString(reservation_id) },
                 { $set: { accounts: reservation.accounts, group: newGroup, project: newProject, created: true } }
             );
         logger.debug('reservation ', reservation);

@@ -589,14 +589,13 @@ async function delete_user(user, action_owner = 'auto', message = '', sendmail =
         allgroups.push(user.group);
     }
     if (user_is_activ) {
-        await goldap.change_user_groups(user, [], allgroups, fid);
-
         try {
+            await goldap.change_user_groups(user, [], allgroups, fid);
             let created_file = await filer.user_delete_user(user, fid);
             logger.info('File Created: ', created_file);
         } catch (error) {
-            logger.error('Delete User Failed for: ' + user.uid, error);
-            return false;
+            logger.error('Delete User failed during LDAP/File removal for: ' + user.uid, error);
+            throw { code: 500, message: 'Failed to remove user from system.'};
         }
     }
 
@@ -610,10 +609,15 @@ async function delete_user(user, action_owner = 'auto', message = '', sendmail =
             });
         }
     } catch (err) {
-        return false;
+        logger.error('Delete User failed during DB removal for: ' + user.uid, err);
+        throw { code: 500, message: 'Failed to remove user from database.' };
     }
 
-    grpsrv.clear_user_groups(user, action_owner);
+    try {
+        await grpsrv.clear_user_groups(user, action_owner);
+    } catch (err) {
+        logger.error('Failed to clear user groups for: ' + user.uid, err);
+    }
 
     await dbsrv.mongo_events().insertOne({
         owner: action_owner,
@@ -647,21 +651,29 @@ async function delete_user(user, action_owner = 'auto', message = '', sendmail =
             );
         }
     } catch (error) {
-        logger.error(error);
+        logger.error('Mail failure during user deletion: ' + user.uid, error);
     }
 
     if (user_is_activ) {
         try {
             await plgsrv.run_plugins('remove', user.uid, user, action_owner);
         } catch (err) {
-            logger.error('remove errors', err);
+            logger.error('Remove plugin errors for ' + user.uid, err);
         }
     }
 
     if (notif.delete) {
-        notif.delete(user.email);
+        try {
+            await notif.delete(user.email);
+        } catch (err) {
+            logger.error('Notif delete failure for ' + user.email, err);
+        }
     }
 
-    await idsrv.freeUserId(user.uidnumber);
+    try {
+        await idsrv.freeUserId(user.uidnumber);
+    } catch (err) {
+        logger.error('Failed to free userId for ' + user.uid, err);
+    }
     return true;
 }
